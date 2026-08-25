@@ -1,11 +1,3 @@
-"""Differential-drive kinematics with first-order wheel dynamics and hard limits.
-
-Pure kinematics (the model in the draft) is optimistic: it lets a controller
-command an infinite wheel acceleration, which is exactly what makes a chattering
-RL policy look competitive. A first-order lag + rate limit + saturation is one
-line of physics and removes that free lunch.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -43,7 +35,6 @@ class DiffDriveRobot:
         vL_cmd = float(np.clip(vL_cmd, -p.v_wheel_max, p.v_wheel_max))
         vR_cmd = float(np.clip(vR_cmd, -p.v_wheel_max, p.v_wheel_max))
 
-        # first-order motor response toward command, then rate limit
         alpha = dt / (p.tau_motor + dt)
         for attr, cmd in (("vL", vL_cmd), ("vR", vR_cmd)):
             v_old = getattr(self, attr)
@@ -52,14 +43,13 @@ class DiffDriveRobot:
             v_new = v_old + np.clip(v_new - v_old, -dv_max, dv_max)
             setattr(self, attr, float(np.clip(v_new, -p.v_wheel_max, p.v_wheel_max)))
 
-        # slip acts on realised wheel speed: v_actual = v * (1 + delta)
         vL = self.vL * (1.0 + slip[0])
         vR = self.vR * (1.0 + slip[1])
 
         v = 0.5 * (vL + vR)
         omega = (vR - vL) / p.wheelbase
 
-        # RK2 (midpoint) integration of the unicycle
+     
         th_mid = self.theta + 0.5 * omega * dt
         self.x += v * np.cos(th_mid) * dt
         self.y += v * np.sin(th_mid) * dt

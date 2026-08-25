@@ -1,18 +1,3 @@
-"""Disturbance models: sensor impulses, correlated actuator slip, network latency.
-
-Design notes worth defending to a judge:
-
-* Impulse magnitudes are expressed as a fraction of the *lane half-width*, not in
-  absolute metres, so the disturbance is dimensionally comparable across robot
-  speeds and path scales.
-* Slip is an Ornstein-Uhlenbeck process, not i.i.d.-per-step. i.i.d. slip at 100 Hz
-  is white noise that the wheel inertia averages away in ~5 steps; real wheel slip
-  on a low-friction patch is strongly time-correlated, which is what actually hurts
-  a fixed-gain controller. Reviewers check this.
-* Latency is applied to the *measurement* path (sensor -> controller) and,
-  optionally, to the actuation path, with independent delays.
-"""
-
 from __future__ import annotations
 
 from collections import deque
@@ -24,17 +9,16 @@ import numpy as np
 @dataclass
 class NoiseConfig:
     name: str = "clean"
-    # --- sensor impulse ---
-    impulse_rate_hz: float = 0.0        # Poisson intensity, events/s
-    impulse_mag: tuple[float, float] = (0.5, 2.0)   # multiples of lane half-width
+    impulse_rate_hz: float = 0.0        
+    impulse_mag: tuple[float, float] = (0.5, 2.0)  
     impulse_len_steps: int = 1
-    # --- actuator slip ---
-    slip_delta: float = 0.0             # peak |delta|
-    slip_tau: float = 0.30              # OU correlation time [s]; 0 => i.i.d.
-    # --- latency ---
+    
+    slip_delta: float = 0.0             
+    slip_tau: float = 0.30             
+   
     sensor_delay_s: float = 0.0
     actuator_delay_s: float = 0.0
-    # --- baseline gaussian measurement noise (always on, realistic) ---
+
     meas_sigma_xy: float = 0.005
     meas_sigma_theta: float = 0.01
 
@@ -52,7 +36,7 @@ class Disturber:
         self._impulse_vec = np.zeros(2)
         self.impulse_times: list[float] = []
 
-    # ---------------- sensor side ----------------
+
     def measure(self, state: np.ndarray, t: float) -> np.ndarray:
         c = self.cfg
         z = state.copy()
@@ -77,7 +61,7 @@ class Disturber:
             self.sensor_buf.popleft()
         return self.sensor_buf[0].copy()
 
-    # ---------------- actuator side ----------------
+
     def actuate(self, cmd: np.ndarray) -> np.ndarray:
         self.act_buf.append(np.asarray(cmd, float))
         while len(self.act_buf) > self.nd_act + 1:
@@ -98,10 +82,7 @@ class Disturber:
         return (float(d[0]), float(d[1]))
 
 
-# --------------------------------------------------------------------------
-# The experimental grid. Single-factor conditions + the co-injection cell that
-# the draft's conclusion claims but never tests.
-# --------------------------------------------------------------------------
+
 CONDITIONS: dict[str, NoiseConfig] = {
     "clean": NoiseConfig("clean"),
     "impulse_low": NoiseConfig("impulse_low", impulse_rate_hz=0.5),

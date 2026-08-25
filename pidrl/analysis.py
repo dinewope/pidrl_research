@@ -69,10 +69,14 @@ def pairwise(df, metric="mcte", reference="pid_nominal"):
             common = piv[[a, b]].dropna()
             if len(common) < 5:
                 continue
+            if np.allclose(common[a].values, common[b].values):
+                continue          # identical arms (e.g. oracle == nominal on clean)
             try:
                 _, p = stats.wilcoxon(common[a], common[b])
             except ValueError:
                 p = 1.0
+            if not np.isfinite(p):
+                continue
             d = cliffs_delta(common[a], common[b])
             recs.append(dict(path=path, condition=cond, arm_a=a, arm_b=b,
                              mean_a=common[a].mean(), mean_b=common[b].mean(),

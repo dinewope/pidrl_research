@@ -1,10 +1,3 @@
-"""Full factorial runner: arms x conditions x paths x seeds -> one tidy CSV.
-
-Every row is one episode. Never aggregate before writing the CSV: aggregation is
-a reversible analysis choice, and reviewers (and you, in three weeks) will want
-the raw distribution.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -28,7 +21,6 @@ EVAL_PATHS = ["sinusoid", "figure_eight", "square_corners", "lane_change"]
 
 
 def build_arms(gains_table, models_dir="models", rl_seed=0):
-    """Return {arm_name: factory(cfg, condition_name) -> controller}."""
     cfg = SimConfig()
     dt = cfg.robot.dt
     nom = gains_table["nominal"]["gains"]
@@ -44,7 +36,7 @@ def build_arms(gains_table, models_dir="models", rl_seed=0):
     arms["pid_smith"] = lambda c: SmithPredictorController(
         *_pid(nom), dt, delay_s=CONDITIONS[c].sensor_delay_s or 0.01, v_nom=cfg.v_nom)
 
-    # --- RL arms, only if the checkpoints exist -------------------------
+
     from pathlib import Path
     try:
         from .train_rl import load_policy
@@ -62,8 +54,7 @@ def build_arms(gains_table, models_dir="models", rl_seed=0):
             else:
                 arms[tag] = (lambda c, pol=pol: HybridRLPID(*_pid(nom), dt, policy=pol,
                                                             v_nom=cfg.v_nom))
-                # ablation: same architecture, gains frozen at their mean multiplier.
-                # Isolates "adaptation helps" from "the PID backbone helps".
+            
                 arms[tag + "_frozen"] = (lambda c: HybridRLPID(*_pid(nom), dt,
                                                                policy=None, v_nom=cfg.v_nom))
     return arms

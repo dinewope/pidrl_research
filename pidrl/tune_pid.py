@@ -12,9 +12,19 @@ Two tuned baselines are produced, and you must report both:
                   is a finding, not a failure.
 
 Objective (declare it in the paper, verbatim):
-    J = ITAE / T  +  w_u * TV(omega) / T  +  w_s * sat_duty  +  1e3 * diverged
-Minimising raw error alone selects gains that chatter the actuator, which is how
-straw-man PID baselines get built by accident.
+
+    J = MCTE / (0.05 * lane_half_width)          tracking, in units of 1 cm
+      + W_U * (TV(omega) / T) / omega_max        control effort, normalised
+      + W_S * saturation_duty
+      + 1e3 * diverged
+
+Every term is normalised so that none silently dominates. That normalisation is
+not cosmetic: with raw ITAE/T^2 against 0.02*TV/T, the effort term was ~200x the
+tracking term at these error scales, so the search minimised actuator motion and
+ignored tracking entirely -- producing an "oracle" that tracked *worse* than the
+nominal tuning in every condition. Tracking now leads by roughly 3:1 at typical
+values, which is what you want from a baseline meant to represent the best a
+classical controller can do.
 """
 
 from __future__ import annotations
@@ -30,13 +40,15 @@ from .env import SimConfig, rollout
 from .metrics import evaluate
 from .noise import CONDITIONS, NoiseConfig
 
-W_U, W_S = 0.02, 2.0
+W_U, W_S = 0.05, 1.0
+OMEGA_MAX = 2.8
 
 
-def cost(ms: list[dict], T: float) -> float:
+def cost(ms: list[dict], T: float, lane_half_width: float = 0.20) -> float:
     if any(m["diverged"] for m in ms):
         return 1e3 + np.mean([m["mcte"] for m in ms])
-    return float(np.mean([m["itae"] / T**2 + W_U * m["tv_omega"] / T
+    return float(np.mean([m["mcte"] / (0.05 * lane_half_width)
+                          + W_U * (m["tv_omega"] / T) / OMEGA_MAX
                           + W_S * m["sat_duty"] for m in ms]))
 
 
@@ -47,14 +59,27 @@ def evaluate_gains(g, cfg: SimConfig, noise: NoiseConfig, seeds) -> float:
         c = PathFollowController(PIDGains(kp, ki, kd), PIDGains(kph, 0.0, kdh),
                                  cfg.robot.dt, v_nom=cfg.v_nom)
         ms.append(evaluate(rollout(c, cfg, noise, sd), cfg.robot.dt))
-    return cost(ms, cfg.horizon_s)
+    return cost(ms, cfg.horizon_s, cfg.lane_half_width)
 
 
 def tune(cfg: SimConfig, noise: NoiseConfig, n_trials: int = 200,
-         seeds=(101, 102, 103), seed: int = 0, verbose: bool = True):
-    """Random search in log-space. Deterministic given `seed`; report n_trials."""
+         seeds=(101, 102, 103), seed: int = 0, verbose: bool = True,
+         warm_start=None):
+    """Random search in log-space. Deterministic given `seed`; report n_trials.
+
+    `warm_start` seeds the search with an existing gain vector (in practice the
+    nominal tuning). Without it, a sparse random search over five log-scaled
+    dimensions can easily return a per-condition 'oracle' that is *worse* than
+    the fixed-gain baseline, which makes the fairness arm meaningless. With it,
+    the oracle is guaranteed to be at least as good as nominal by construction.
+    """
     rng = np.random.default_rng(seed)
     best, best_g = np.inf, None
+    if warm_start is not None:
+        best_g = tuple(warm_start)
+        best = evaluate_gains(best_g, cfg, noise, seeds)
+        if verbose:
+            print(f"  [ws ] J={best:.4f}  (warm start from nominal)")
     for i in range(n_trials):
         g = (10 ** rng.uniform(-0.3, 1.6),      # kp lateral
              10 ** rng.uniform(-2.5, -0.3),     # ki lateral
@@ -83,7 +108,8 @@ def main(out="results/pid_gains.json", n_trials=200):
         # distinct search seed per condition, otherwise every condition explores
         # the identical candidate sequence and the 'oracle' collapses onto the
         # nominal tuning for purely numerical reasons
-        table[name] = tune(cfg, nc, n_trials, seed=i)
+        table[name] = tune(cfg, nc, n_trials, seed=i,
+                           warm_start=table["nominal"]["gains"])
     import os
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w") as f:

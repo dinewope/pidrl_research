@@ -1,37 +1,3 @@
-"""Analytical delay margin for the lateral loop — and its empirical verification.
-
-This is the part that turns a benchmark into a paper. Anyone can report that a
-controller broke at 250 ms. Predicting the latency at which it will break, from
-the gains alone, and then hitting that prediction in simulation, is a result.
-
-Linearisation. Near the path, with small heading error and constant speed v:
-
-    d(cte)/dt = v * sin(he) ~= v * he,        d(he)/dt = -omega
-
-so the plant from yaw rate to cross-track error is a double integrator,
-P(s) = -v / s^2.  The two-loop controller
-
-    omega = Kp_lat * (-cte) + Kd_lat * d(-cte)/dt + Kp_head * he + Kd_head * d(he)/dt
-
-collapses, using he = -(1/v) d(cte)/dt, into a single PD law on the cross-track
-error with an *effective* derivative gain
-
-    Kd_eff = Kd_lat + Kp_head / v
-
-i.e. the heading loop is derivative action in disguise. That identity is why a
-"heading loop" stabilises a double integrator that pure lateral P control cannot,
-and why the delay margin is set mostly by Kp_head, not by Kd_lat.
-
-Open loop:   L(s) = v (Kp + Kd_eff s) / s^2
-Crossover:   |L(j w_c)| = 1
-Phase margin: PM = atan(w_c * Kd_eff / Kp)          [rad]
-Delay margin: tau_max = PM / w_c                    [s]
-
-A sensor latency tau > tau_max eats the entire phase margin and the loop goes
-unstable. Report predicted vs observed side by side; that figure is the one a
-judge remembers.
-"""
-
 from __future__ import annotations
 
 import numpy as np

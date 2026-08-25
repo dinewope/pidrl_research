@@ -1,10 +1,4 @@
-"""Controllers under test.
 
-Fairness matters more than novelty here. A fixed-gain PID with no derivative
-filter, no anti-windup and no delay compensation is a straw man, and a reviewer
-will say so in one sentence. Every classical baseline below is the version a
-competent control engineer would actually deploy.
-"""
 
 from __future__ import annotations
 
@@ -21,7 +15,7 @@ class PIDGains:
 
 
 class PID:
-    """Parallel PID with derivative filtering and back-calculation anti-windup."""
+   
 
     def __init__(self, gains: PIDGains, dt: float, out_limit: float,
                  n_filter: float = 20.0, tt: float | None = None):
@@ -49,7 +43,7 @@ class PID:
 
 
 class PathFollowController:
-    """Two-loop lateral + heading controller producing (v, omega)."""
+
 
     name = "pid_fixed"
 
@@ -67,13 +61,12 @@ class PathFollowController:
         self.pid_lat.reset()
         self.pid_head.reset()
 
-    def gains(self, obs):            # hook overridden by the hybrid controller
+    def gains(self, obs):           
         return self.pid_lat.g, self.pid_head.g
 
     def __call__(self, cte: float, he: float, kappa: float = 0.0, obs=None):
         g_lat, g_head = self.gains(obs)
-        # sign: cte is positive when the robot sits to the LEFT of the path, so the
-        # corrective yaw rate is negative -> feed -cte to the lateral loop.
+       
         omega = self.pid_lat(-cte, g_lat) + self.pid_head(he, g_head)
         omega = float(np.clip(omega, -self.omega_max, self.omega_max))
         v = self.v_nom / (1.0 + self.k_slow * abs(kappa))
@@ -81,13 +74,7 @@ class PathFollowController:
 
 
 class SmithPredictorController(PathFollowController):
-    """Fixed-gain PID + Smith predictor: the delay-aware classical baseline.
-
-    Without this arm, "PID diverges at 250 ms" is a statement about an
-    uncompensated loop, not about PID. With it, the comparison is honest — and
-    the hybrid still has to beat it.
-    """
-
+ 
     name = "pid_smith"
 
     def __init__(self, *args, delay_s: float = 0.25, model_error: float = 0.2, **kw):
@@ -102,7 +89,7 @@ class SmithPredictorController(PathFollowController):
         self.pred = 0.0
 
     def __call__(self, cte, he, kappa=0.0, obs=None):
-        # internal model: cte_dot ~= v * sin(he) ~= v * he, deliberately imperfect
+        
         v_hat = self.v_nom * (1.0 + self.model_error)
         self.pred += self.dt * v_hat * he
         corrected = cte + (self.pred - self.hist[0])
@@ -112,13 +99,7 @@ class SmithPredictorController(PathFollowController):
 
 
 class HybridRLPID(PathFollowController):
-    """PID backbone whose gains are emitted by a policy at every step.
-
-    The policy returns 6 numbers in [-1, 1]; they are mapped multiplicatively
-    around the nominal gains inside a bounded box. Bounded gains are what let you
-    state a stability envelope, which is the entire selling point of the hybrid.
-    """
-
+    
     name = "hybrid"
 
     def __init__(self, lat, head, dt, policy=None, gain_range=(0.25, 4.0),
@@ -135,7 +116,7 @@ class HybridRLPID(PathFollowController):
         self._m = np.ones(6)
 
     def _scale(self, a: np.ndarray) -> np.ndarray:
-        # a in [-1,1] -> log-uniform multiplier in [lo, hi]
+        
         return np.exp(0.5 * (a + 1) * np.log(self.hi / self.lo) + np.log(self.lo))
 
     def gains(self, obs):
@@ -143,7 +124,7 @@ class HybridRLPID(PathFollowController):
             return self.nom
         a = np.clip(np.asarray(self.policy(obs), float).ravel()[:6], -1, 1)
         m = self._scale(a)
-        # rate-limit the multipliers: smooth adaptation, no gain chattering
+        
         self._m += np.clip(m - self._m, -self.rate_limit, self.rate_limit)
         lat = PIDGains(self.nom[0].kp * self._m[0], self.nom[0].ki * self._m[1],
                        self.nom[0].kd * self._m[2])
@@ -153,7 +134,7 @@ class HybridRLPID(PathFollowController):
 
 
 class DirectRLController:
-    """End-to-end policy: obs -> (v, omega). The standalone-DRL arm."""
+
 
     name = "td3_direct"
 
@@ -165,12 +146,12 @@ class DirectRLController:
 
     def __call__(self, cte, he, kappa=0.0, obs=None):
         a = np.clip(np.asarray(self.policy(obs), float).ravel()[:2], -1, 1)
-        v = self.v_nom * (0.5 + 0.5 * (a[0] + 1) / 2 * 1.0)   # in [0.5, 1.0]*v_nom
+        v = self.v_nom * (0.5 + 0.5 * (a[0] + 1) / 2 * 1.0)  
         return float(v), float(a[1] * self.omega_max)
 
 
 class ZeroPolicy:
-    """Deterministic stand-in used to smoke-test the pipeline without torch."""
+  
 
     def __call__(self, obs):
         return np.zeros(6)

@@ -1,19 +1,3 @@
-"""TD3 training for both RL arms. Requires stable-baselines3 (CPU is enough).
-
-    pip install "stable-baselines3[extra]" torch --index-url https://pypi.org/simple
-
-Four agents, and you need all four for the comparison to survive review:
-
-    td3_direct_clean   TD3 -> (v, omega), trained on the clean plant   [draft's arm]
-    td3_direct_dr      same, trained with domain randomisation         [fair arm]
-    hybrid_clean       TD3 -> PID gains, trained on the clean plant
-    hybrid_dr          same, trained with domain randomisation         [headline arm]
-
-Both modes get an identical observation, identical reward, identical network,
-and an identical step budget. Any of those three differing is a confound, and it
-is the first thing a control reviewer looks for.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -69,7 +53,7 @@ def train(mode="gains", dr=False, seed=0, steps=TOTAL_STEPS,
 
 
 def load_policy(path):
-    """Return a callable obs -> action, deterministic, for use in rollout()."""
+   
     from stable_baselines3 import TD3
     model = TD3.load(path, device="cpu")
 

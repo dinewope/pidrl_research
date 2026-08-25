@@ -1,9 +1,4 @@
-"""Rollout engine + Gymnasium environment.
 
-One rollout function is shared by every arm (classical, hybrid, direct RL) so no
-controller gets a different simulator, integrator, noise stream or metric. That
-single-environment guarantee is the actual contribution of this study; protect it.
-"""
 
 from __future__ import annotations
 
@@ -32,13 +27,7 @@ OBS_DIM = 10
 
 
 def build_obs(cte, he, kappa, v, omega, cte_prev, he_prev, dt, delay_hat, hist):
-    """Observation shared by hybrid and direct policies.
-
-    Includes an explicit delay estimate and the last two commanded omegas.
-    Giving the agent its own action history is the standard, cheap fix for
-    partial observability under latency; withholding it and then reporting that
-    'DRL fails under delay' is a strawman a reviewer will call out.
-    """
+   
     return np.array([
         cte / 0.2, he / np.pi, kappa * 0.5, v / 0.26, omega / 2.8,
         (cte - cte_prev) / dt / 1.0, (he - he_prev) / dt / 5.0,
@@ -54,7 +43,7 @@ def rollout(controller, cfg: SimConfig, noise: NoiseConfig, seed: int,
     dt = cfg.robot.dt
     dist = Disturber(noise, dt, cfg.lane_half_width, rng)
 
-    # small random initial offset so results are not a single deterministic story
+    
     robot.reset(path.xy[0, 0], path.xy[0, 1] + rng.normal(0, 0.02),
                 path.theta[0] + rng.normal(0, 0.05))
     if hasattr(controller, "reset"):
@@ -90,9 +79,7 @@ def rollout(controller, cfg: SimConfig, noise: NoiseConfig, seed: int,
         hist[0] = omega
         cte_prev, he_prev = cte, he
 
-        # ground-truth error: ALL metrics are computed on this, never on the
-        # noisy measurement. Scoring the measurement rewards a controller for the
-        # sensor's noise instead of for its own behaviour.
+      
         hint_t, true_cte = path.project(robot.x, robot.y, hint)
         for key, val in (("t", t), ("cte", cte), ("cte_true", true_cte), ("he", he),
                          ("omega", omega), ("v", v), ("saturated", sat)):
@@ -115,11 +102,11 @@ def rollout(controller, cfg: SimConfig, noise: NoiseConfig, seed: int,
     return log
 
 
-# --------------------------------------------------------------------------
+
 try:
     import gymnasium as gym
     from gymnasium import spaces
-except Exception:                                     # pragma: no cover
+except Exception:                                     
     gym = None
 
 
@@ -145,7 +132,7 @@ if gym is not None:
             self.action_space = spaces.Box(-1, 1, (adim,), np.float32)
             self.observation_space = spaces.Box(-np.inf, np.inf, (OBS_DIM,), np.float32)
 
-        # -- helpers ---------------------------------------------------
+       
         def _sample_noise(self) -> NoiseConfig:
             name = self.rng.choice(self.train_conditions)
             cfg = CONDITIONS[name]
@@ -204,7 +191,7 @@ if gym is not None:
             cmd = self.dist.actuate(np.array([vL, vR]))
             self.robot.step(cmd[0], cmd[1], self.dist.slip())
 
-            # reward: tracking + heading + control-effort penalty (declare it!)
+           
             r = -(cte / self.cfg.lane_half_width) ** 2 \
                 - self.w_he * he ** 2 \
                 - self.w_effort * ((omega - self.prev_omega) / self.dt / 28.0) ** 2

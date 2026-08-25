@@ -1,7 +1,7 @@
 {
-  "git_sha": "unversioned",
+  "git_sha": "17d8a7990fa5032ade14b96c1148ca0c144d0df8",
   "python": "3.13.5",
   "numpy": "2.5.2",
-  "time": "2026-08-25 17:24:39",
+  "time": "2026-08-26 00:55:30",
   "host": "macOS-15.6.1-arm64-arm-64bit-Mach-O"
 }

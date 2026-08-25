@@ -1,18 +1,10 @@
-"""Reference paths, arc-length parametrised, with exact cross-track / heading error.
-
-Why arc-length: the original formulation x_ref(t)=t, y_ref(t)=sin(0.5 t) forces the
-robot to move at >= 1.0 m/s along x. A TurtleBot3 Burger tops out at 0.22 m/s, so
-that path is not trackable by the platform the paper claims to model. Here the path
-is a *geometric curve* and the robot's nominal speed is an independent parameter.
-"""
-
 from __future__ import annotations
 
 import numpy as np
 
 
 class Path:
-    """Dense polyline with cached arc length, tangent and curvature."""
+    
 
     def __init__(self, xy: np.ndarray, name: str = "path"):
         self.name = name
@@ -21,22 +13,18 @@ class Path:
         seg = np.hypot(d[:, 0], d[:, 1])
         self.s = np.concatenate([[0.0], np.cumsum(seg)])
         self.length = float(self.s[-1])
-        # tangent angle at each sample (central differences)
+      
         gx = np.gradient(self.xy[:, 0], self.s)
         gy = np.gradient(self.xy[:, 1], self.s)
         self.theta = np.arctan2(gy, gx)
-        # signed curvature
+  
         ddx = np.gradient(gx, self.s)
         ddy = np.gradient(gy, self.s)
         self.kappa = (gx * ddy - gy * ddx) / np.power(gx**2 + gy**2, 1.5)
 
-    # ------------------------------------------------------------------
+   
     def project(self, x: float, y: float, hint: int | None = None, window: int = 400):
-        """Closest sample index + signed cross-track error + heading error basis.
-
-        Signed CTE convention: positive when the robot is to the LEFT of the path
-        (standard right-hand rule about +z).
-        """
+       
         if hint is None:
             lo, hi = 0, len(self.xy)
         else:
@@ -74,7 +62,7 @@ def figure_eight(a: float = 2.0) -> Path:
 
 
 def square_corners(side: float = 2.5, fillet: float = 0.25) -> Path:
-    """Piecewise-linear loop with small filleted corners: a curvature step test."""
+   
     pts = []
     corners = np.array([[0, 0], [side, 0], [side, side], [0, side], [0, 0]], float)
     for k in range(4):
